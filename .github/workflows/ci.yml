@@ -31,3 +31,22 @@ jobs:
       # typecheck + lint + format check + tests + performance guards
       - run: npm run check
       - run: npm run build
+
+  docker:
+    name: docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t hn-crawler:ci .
+      # The CLI runs offline commands inside the image
+      - run: docker run --rm hn-crawler:ci filters
+      # The API starts, binds to 0.0.0.0 and answers its health check
+      - run: |
+          docker run -d --name api -p 3000:3000 hn-crawler:ci
+          for _ in $(seq 1 30); do
+            curl -fsS localhost:3000/health && exit 0
+            sleep 1
+          done
+          docker logs api
+          exit 1
