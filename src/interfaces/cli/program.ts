@@ -1,7 +1,7 @@
 import { Command, CommanderError } from "commander";
 import type { Container } from "../../container.js";
 import { DomainError } from "../../domain/errors.js";
-import { createCommandContext, type CliIo } from "./command-context.js";
+import { createCommandContext, type CliIo, type ServerStartedHook } from "./command-context.js";
 import { registerEntriesCommand } from "./commands/entries.js";
 import { registerFiltersCommand } from "./commands/filters.js";
 import { registerServeCommand } from "./commands/serve.js";
@@ -13,6 +13,8 @@ export type { CliIo } from "./command-context.js";
 export interface CliDeps {
   readonly container: Container;
   readonly io: CliIo;
+  /** Process wiring for `serve` (the entry point passes signal handling); no-op by default. */
+  readonly onServerStarted?: ServerStartedHook;
 }
 
 const COMMANDS = [
@@ -28,11 +30,19 @@ const INFORMATIONAL = new Set(["commander.helpDisplayed", "commander.help", "com
  * Runs the CLI in-process and resolves with the exit code. Data goes to `io.stdout`; messages and
  * errors go to `io.stderr`. All behaviour lives in the shared application services.
  */
-export async function runCli(args: readonly string[], { container, io }: CliDeps): Promise<number> {
+export async function runCli(
+  args: readonly string[],
+  { container, io, onServerStarted = () => undefined }: CliDeps,
+): Promise<number> {
   let exitCode: number = EXIT.ok;
-  const ctx = createCommandContext(container, io, (error) => {
-    reportError(error, container, io);
-    exitCode = exitCodeFor(error);
+  const ctx = createCommandContext({
+    container,
+    io,
+    onServerStarted,
+    onError: (error) => {
+      reportError(error, container, io);
+      exitCode = exitCodeFor(error);
+    },
   });
 
   const program = new Command()

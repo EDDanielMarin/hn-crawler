@@ -10,8 +10,9 @@ export function registerServeCommand(program: Command, ctx: CommandContext): voi
     .action(
       ctx.guard(async (options: { port?: string }) => {
         const port = options.port === undefined ? ctx.container.config.port : Number(options.port);
-        const address = await startServer(ctx.container, port);
-        ctx.io.stderr(`HN crawler API listening on ${address}\n`);
+        const server = await startServer(ctx.container, port);
+        ctx.onServerStarted(server.stop);
+        ctx.io.stderr(`HN crawler API listening on ${server.address}\n`);
       }),
     );
 }

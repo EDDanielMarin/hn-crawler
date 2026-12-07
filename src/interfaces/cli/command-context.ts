@@ -6,10 +6,14 @@ export interface CliIo {
   readonly stderr: (text: string) => void;
 }
 
+/** Called with the server's stop function once `serve` is listening (e.g. to wire signals). */
+export type ServerStartedHook = (stop: () => Promise<void>) => void;
+
 /** What every command needs: the shared services, the output streams and error handling. */
 export interface CommandContext {
   readonly container: Container;
   readonly io: CliIo;
+  readonly onServerStarted: ServerStartedHook;
   /** Wraps an action so that its errors are reported and turned into an exit code. */
   guard<A extends unknown[]>(
     action: (...args: A) => void | Promise<void>,
@@ -18,14 +22,23 @@ export interface CommandContext {
   print<T>(value: T, render: (value: T) => string, asJson?: boolean): void;
 }
 
-export function createCommandContext(
-  container: Container,
-  io: CliIo,
-  onError: (error: unknown) => void,
-): CommandContext {
+export interface CommandContextOptions {
+  readonly container: Container;
+  readonly io: CliIo;
+  readonly onError: (error: unknown) => void;
+  readonly onServerStarted: ServerStartedHook;
+}
+
+export function createCommandContext({
+  container,
+  io,
+  onError,
+  onServerStarted,
+}: CommandContextOptions): CommandContext {
   return {
     container,
     io,
+    onServerStarted,
     guard:
       (action) =>
       async (...args) => {
