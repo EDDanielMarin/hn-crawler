@@ -1,24 +1,15 @@
 import type { Entry } from "../domain/entry.js";
 import { applyFilter, resolveFilter } from "../domain/filters.js";
-import {
-  buildUsageRecord,
-  type DataSource,
-  type UsageContext,
-  type UsageInterface,
-  type UsageResult,
-} from "../domain/usage.js";
-import type { Clock, Logger, UsageRecorder } from "./ports.js";
-import type { SnapshotProvider } from "./snapshot-provider.js";
+import type { DataSource } from "../domain/usage.js";
+import type { SnapshotSource } from "./ports.js";
 
-export interface GetEntriesRequest {
+export interface EntriesQuery {
   /** Raw filter id as typed by the user; validated here so both interfaces behave the same. */
   readonly filter?: string;
   readonly refresh?: boolean;
-  /** Delivery channel, recorded in usage data. */
-  readonly interface: UsageInterface;
 }
 
-/** Same shape as the `EntriesResponse` of the HTTP contract and the CLI `--json` output. */
+/** Same shape as the CLI `--json` output and the `GET /entries` response body. */
 export interface EntriesResult {
   readonly filter: string;
   readonly fetchedAt: string;
@@ -27,51 +18,19 @@ export interface EntriesResult {
   readonly entries: readonly Entry[];
 }
 
-export interface GetEntriesDeps {
-  readonly snapshots: SnapshotProvider;
-  readonly usage: UsageRecorder;
-  readonly clock: Clock;
-  readonly logger: Logger;
+/** Anything that answers an entries query: the use case itself or a decorator around it. */
+export interface EntriesFinder {
+  execute(query: EntriesQuery): Promise<EntriesResult>;
 }
 
-/**
- * Use case shared by the CLI and the HTTP API: obtain the current entries, optionally filtered,
- * and record exactly one usage event per request whatever the outcome.
- */
-export class GetEntries {
-  constructor(private readonly deps: GetEntriesDeps) {}
+/** Use case: obtain the current front-page entries, optionally filtered. */
+export class GetEntries implements EntriesFinder {
+  constructor(private readonly snapshots: SnapshotSource) {}
 
-  async execute(request: GetEntriesRequest): Promise<EntriesResult> {
-    const requestedAt = this.deps.clock.now();
-    const filterId = request.filter ?? "none";
-    const refresh = request.refresh ?? false;
-    const track = (result: UsageResult): void => {
-      this.track(
-        {
-          requestedAt,
-          finishedAt: this.deps.clock.now(),
-          filter: filterId,
-          interface: request.interface,
-          forcedRefresh: refresh,
-        },
-        result,
-      );
-    };
-
-    try {
-      const result = await this.run(filterId, refresh);
-      track({ ok: true, entriesReturned: result.count, dataSource: result.dataSource });
-      return result;
-    } catch (error) {
-      track({ ok: false, error });
-      throw error;
-    }
-  }
-
-  private async run(filterId: string, refresh: boolean): Promise<EntriesResult> {
+  async execute(query: EntriesQuery): Promise<EntriesResult> {
     // Resolve first: an invalid filter fails fast without touching the network.
-    const filter = resolveFilter(filterId);
-    const { snapshot, dataSource } = await this.deps.snapshots.get({ refresh });
+    const filter = resolveFilter(query.filter ?? "none");
+    const { snapshot, dataSource } = await this.snapshots.get({ refresh: query.refresh ?? false });
     const entries = applyFilter(snapshot.entries, filter);
     return {
       filter: filter.id,
@@ -80,14 +39,5 @@ export class GetEntries {
       count: entries.length,
       entries,
     };
-  }
-
-  /** Usage tracking must never break the user's request: failures are only logged. */
-  private track(context: UsageContext, result: UsageResult): void {
-    try {
-      this.deps.usage.record(buildUsageRecord(context, result));
-    } catch (error) {
-      this.deps.logger.warn({ err: error, filter: context.filter }, "failed to record usage");
-    }
   }
 }

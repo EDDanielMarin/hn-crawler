@@ -1,5 +1,12 @@
-import type { DataSource } from "../domain/usage.js";
-import type { Clock, FrontPageParser, PageFetcher, Snapshot, SnapshotStore } from "./ports.js";
+import type {
+  Clock,
+  FrontPageParser,
+  PageFetcher,
+  ProvidedSnapshot,
+  Snapshot,
+  SnapshotSource,
+  SnapshotStore,
+} from "./ports.js";
 
 export interface SnapshotProviderDeps {
   readonly fetcher: PageFetcher;
@@ -9,17 +16,12 @@ export interface SnapshotProviderDeps {
   readonly ttlMs: number;
 }
 
-export interface ProvidedSnapshot {
-  readonly snapshot: Snapshot;
-  readonly dataSource: DataSource;
-}
-
 /**
  * Returns the latest snapshot while it is fresh, otherwise downloads a new one.
  * Concurrent callers that need a download share a single in-flight request (single-flight), so a
  * burst of requests results in one request to the source.
  */
-export class SnapshotProvider {
+export class SnapshotProvider implements SnapshotSource {
   private inFlight: Promise<Snapshot> | null = null;
 
   constructor(private readonly deps: SnapshotProviderDeps) {}

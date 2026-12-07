@@ -3,6 +3,7 @@ import type { Logger as PinoLogger } from "pino";
 import { GetEntries } from "./application/get-entries.js";
 import type { Clock, FrontPageParser, PageFetcher } from "./application/ports.js";
 import { SnapshotProvider } from "./application/snapshot-provider.js";
+import { TrackedGetEntries } from "./application/tracked-get-entries.js";
 import { UsageReporter } from "./application/usage-reporter.js";
 import type { AppConfig } from "./config.js";
 import { CheerioFrontPageParser } from "./infrastructure/hn/cheerio-front-page-parser.js";
@@ -29,7 +30,7 @@ export interface ContainerOverrides {
 export interface Container {
   readonly config: AppConfig;
   readonly logger: PinoLogger;
-  readonly getEntries: GetEntries;
+  readonly getEntries: TrackedGetEntries;
   readonly usageReporter: UsageReporter;
   /** Releases resources (closes the database). Idempotent. */
   close(): void;
@@ -59,12 +60,7 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
   return {
     config,
     logger,
-    getEntries: new GetEntries({
-      snapshots,
-      usage,
-      clock,
-      logger,
-    }),
+    getEntries: new TrackedGetEntries(new GetEntries(snapshots), { usage, clock, logger }),
     usageReporter: new UsageReporter(usage),
     close: () => {
       if (db.open) db.close();
