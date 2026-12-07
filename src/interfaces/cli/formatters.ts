@@ -1,4 +1,5 @@
 import type { EntriesResult } from "../../application/get-entries.js";
+import type { FilterInfo } from "../filter-info.js";
 
 const TITLE_WIDTH = 60;
 
@@ -50,4 +51,13 @@ export function renderEntriesTable(result: EntriesResult): string {
 
 export function renderJson(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+const FILTER_COLUMNS: readonly Column<FilterInfo>[] = [
+  { header: "Id", align: "left", value: (f) => f.id },
+  { header: "Description", align: "left", value: (f) => f.description },
+];
+
+export function renderFiltersTable(filters: readonly FilterInfo[]): string {
+  return renderTable(filters, FILTER_COLUMNS);
 }

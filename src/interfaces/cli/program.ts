@@ -1,8 +1,14 @@
 import { Command, CommanderError } from "commander";
 import type { Container } from "../../container.js";
 import { DomainError, type DomainErrorCode } from "../../domain/errors.js";
+import { filterInfos } from "../filter-info.js";
 import { startServer } from "../http/app.js";
-import { renderEntriesTable, renderJson } from "./formatters.js";
+import { renderEntriesTable, renderFiltersTable, renderJson } from "./formatters.js";
+
+const filterIds = (): string =>
+  filterInfos()
+    .map((f) => f.id)
+    .join(" | ");
 
 export interface CliIo {
   readonly stdout: (text: string) => void;
@@ -25,6 +31,7 @@ const EXIT_BY_CODE: Record<DomainErrorCode, number> = {
 };
 
 interface EntriesOptions {
+  readonly filter: string;
   readonly refresh?: boolean;
   readonly json?: boolean;
 }
@@ -54,15 +61,29 @@ export async function runCli(args: readonly string[], { container, io }: CliDeps
 
   program
     .command("entries")
-    .description("show the first 30 front-page entries")
+    .description("show the first 30 front-page entries, optionally filtered")
+    // Validation is left to the use case (not commander `choices`) so rejections are tracked.
+    .option("-f, --filter <id>", `filter to apply (${filterIds()})`, "none")
     .option("-r, --refresh", "ignore the snapshot cache and fetch now")
     .option("--json", "print the same JSON body as GET /entries")
     .action(
       handle(async (options: EntriesOptions) => {
-        const result = await container.getEntries.execute({ refresh: options.refresh ?? false });
+        const result = await container.getEntries.execute({
+          filter: options.filter,
+          refresh: options.refresh ?? false,
+        });
         io.stdout(options.json ? renderJson(result) : renderEntriesTable(result));
       }),
     );
+
+  program
+    .command("filters")
+    .description("list the available filters")
+    .option("--json", "print the same JSON body as GET /filters")
+    .action((options: { json?: boolean }) => {
+      const filters = filterInfos();
+      io.stdout(options.json ? renderJson(filters) : renderFiltersTable(filters));
+    });
 
   program
     .command("serve")

@@ -87,3 +87,49 @@ describe("CLI: hn-crawler entries", () => {
     expect(stderr).toMatch(/no entries/i);
   });
 });
+
+describe("CLI: hn-crawler entries --filter", () => {
+  let ctx: TestContext;
+  afterEach(() => {
+    ctx.container.close();
+  });
+
+  it("applies long-titles: more than 5 words, most comments first", async () => {
+    ctx = createTestContext();
+
+    const { code, stdout } = await runCliCapture(ctx.container, [
+      "entries",
+      "-f",
+      "long-titles",
+      "--json",
+    ]);
+    const body = JSON.parse(stdout) as EntriesJson;
+
+    expect(code).toBe(0);
+    expect(body.filter).toBe("long-titles");
+    expect(body.count).toBe(body.entries.length);
+    expect(body.entries.every((e) => e.wordCount > 5)).toBe(true);
+    const comments = body.entries.map((e) => e.comments);
+    expect(comments).toEqual(comments.toSorted((a, b) => b - a));
+  });
+
+  it("shows the filter in the table summary", async () => {
+    ctx = createTestContext();
+
+    const { stdout } = await runCliCapture(ctx.container, ["entries", "--filter", "long-titles"]);
+
+    expect(stdout).toMatch(/^filter: long-titles · \d+ entries/);
+  });
+
+  it("rejects an unknown filter with exit code 2 listing the valid filters", async () => {
+    ctx = createTestContext();
+
+    const { code, stdout, stderr } = await runCliCapture(ctx.container, ["entries", "-f", "foo"]);
+
+    expect(code).toBe(2);
+    expect(stdout).toBe("");
+    expect(stderr).toMatch(/Unknown filter "foo"/);
+    expect(stderr).toMatch(/none, long-titles/);
+    expect(ctx.fetcher).toHaveProperty("calls", 0);
+  });
+});

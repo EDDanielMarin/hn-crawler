@@ -39,3 +39,12 @@ export const errorSchema = {
     },
   },
 } as const;
+
+export const filterInfoListSchema = {
+  type: "array",
+  items: {
+    type: "object",
+    required: ["id", "description"],
+    properties: { id: { type: "string" }, description: { type: "string" } },
+  },
+} as const;
