@@ -1,5 +1,5 @@
 import type { Entry } from "../domain/entry.js";
-import type { NewUsageRecord, UsageRecord, UsageSummary } from "../domain/usage.js";
+import type { DataSource, NewUsageRecord, UsageRecord, UsageSummary } from "../domain/usage.js";
 
 /** The set of entries obtained in one retrieval, with the time it was taken. */
 export interface Snapshot {
@@ -17,12 +17,23 @@ export interface FrontPageParser {
   parse(html: string): Entry[];
 }
 
+/** A snapshot together with where it came from (fresh download or cache). */
+export interface ProvidedSnapshot {
+  readonly snapshot: Snapshot;
+  readonly dataSource: DataSource;
+}
+
+/** Supplies the current snapshot, deciding between the cache and a fresh download. */
+export interface SnapshotSource {
+  get(options: { refresh: boolean }): Promise<ProvidedSnapshot>;
+}
+
 export interface SnapshotStore {
   latest(): Snapshot | null;
   save(snapshot: Snapshot): void;
 }
 
-/** Write side of usage tracking (used by GetEntries). */
+/** Write side of usage tracking (used by TrackedGetEntries). */
 export interface UsageRecorder {
   record(record: NewUsageRecord): void;
 }

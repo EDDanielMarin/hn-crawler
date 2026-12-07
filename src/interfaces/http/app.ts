@@ -12,18 +12,25 @@ export function buildApp(container: Container): FastifyInstance {
   return app;
 }
 
-/** Starts listening and wires graceful shutdown; resolves with the listening address. */
-export async function startServer(container: Container, port: number): Promise<string> {
+export interface RunningServer {
+  readonly address: string;
+  /** Stops accepting connections, then releases the container's resources. Safe to detach. */
+  readonly stop: () => Promise<void>;
+}
+
+/**
+ * Starts listening on localhost. Process concerns (signals, exit) are left to the caller, so this
+ * adapter has no global side effects.
+ */
+export async function startServer(container: Container, port: number): Promise<RunningServer> {
   const app = buildApp(container);
   const address = await app.listen({ port, host: "localhost" });
 
-  const shutdown = (): void => {
-    void app.close().finally(() => {
+  return {
+    address,
+    stop: async () => {
+      await app.close();
       container.close();
-    });
+    },
   };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
-
-  return address;
 }

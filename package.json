@@ -26,9 +26,9 @@
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run test:perf",
+    "format": "prettier --write src tests docs .github README.md *.json *.ts *.js",
+    "format:check": "prettier --check src tests docs .github README.md *.json *.ts *.js",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test && npm run test:perf",
     "test:perf": "cross-env HN_PERF=1 vitest run tests/perf --no-file-parallelism"
   },
   "dependencies": {

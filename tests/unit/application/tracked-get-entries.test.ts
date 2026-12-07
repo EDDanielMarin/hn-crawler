@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { GetEntries } from "../../../src/application/get-entries.js";
+import { TrackedGetEntries } from "../../../src/application/tracked-get-entries.js";
 import type { Clock, Logger, Snapshot, UsageRecorder } from "../../../src/application/ports.js";
 import { SnapshotProvider } from "../../../src/application/snapshot-provider.js";
 import { InvalidFilterError, SourceUnavailableError } from "../../../src/domain/errors.js";
@@ -27,11 +28,11 @@ class InMemoryRecorder implements UsageRecorder {
   }
 }
 
-describe("GetEntries usage tracking", () => {
+describe("TrackedGetEntries", () => {
   let fetcher: FakeFetcher;
   let recorder: InMemoryRecorder;
   let warn: Mock<Logger["warn"]>;
-  let useCase: GetEntries;
+  let useCase: TrackedGetEntries;
 
   beforeEach(() => {
     fetcher = new FakeFetcher(readFixture(EDGE_CASES));
@@ -52,7 +53,7 @@ describe("GetEntries usage tracking", () => {
       clock,
       ttlMs: 60_000,
     });
-    useCase = new GetEntries({ snapshots, usage: recorder, clock, logger });
+    useCase = new TrackedGetEntries(new GetEntries(snapshots), { usage: recorder, clock, logger });
   });
 
   it("records a successful request with all fields", async () => {

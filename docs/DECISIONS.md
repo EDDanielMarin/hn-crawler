@@ -14,18 +14,37 @@ A condensed record of the key decisions behind the crawler, with the alternative
 
 ```
 domain/          pure rules: Entry, countWords, filter registry, usage records, errors
-application/     use cases (GetEntries, UsageReporter), SnapshotProvider, ports (interfaces)
+application/     use cases (GetEntries, TrackedGetEntries, UsageReporter), SnapshotProvider, ports
 infrastructure/  adapters: HTTP fetcher, Cheerio parser, SQLite stores, logger, clock
-interfaces/      delivery: Commander CLI and Fastify API — no business logic
-container.ts     the only place that wires concrete adapters
+interfaces/      delivery: Commander CLI (one module per command) and Fastify API — no business logic
+container.ts     composition root: the only place that wires concrete adapters
+cli.ts/server.ts entry points: process concerns (env, exit code, SIGINT/SIGTERM)
 ```
 
 - The CLI and the API are built from the **same container**, so they cannot drift apart; a parity
   test asserts identical output for every filter.
-- Every external dependency (network, clock, storage) sits behind a port, so the domain and
-  application layers are tested without I/O (100% line and branch coverage).
-- **Rejected**: putting logic in route handlers/commands (duplication across two interfaces); a DI
-  framework (one composition function is enough).
+- Every external dependency (network, clock, storage, HTTP client) sits behind a port, so the domain
+  and application layers are tested without I/O (100% line and branch coverage).
+- **Rejected**: putting logic in route handlers/commands (duplication across two interfaces).
+
+### Dependency injection — Pure DI
+
+Constructor injection plus a single composition root (`createContainer`), without a DI library.
+With about ten objects a plain function is simpler, fully type-checked and needs no decorators or
+reflection metadata. Tests replace any port through `createContainer(config, overrides)`. The
+container exposes only configuration, the logger and application services; the database, clock
+and HTTP client stay private to it. Process-level wiring (signal handlers) is injected into the
+`serve` command by the entry point, so no adapter registers global listeners.
+
+### SOLID in this codebase
+
+| Principle | Where it shows                                                                                                                                                              |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **S**     | `GetEntries` retrieves and filters; `TrackedGetEntries` (a decorator) records usage; parsing, fetching, storage and rendering each live in their own module.                |
+| **O**     | New filters are new registry entries; new CLI commands are new modules in `commands/`; tracking wraps the use case instead of modifying it.                                 |
+| **L**     | Every adapter honours its port's contract (including errors: fetchers throw `SourceUnavailableError`, parsers `SourceUnparsableError`), so fakes and real ones swap freely. |
+| **I**     | Usage storage is split into `UsageRecorder` (write) and `UsageReader` (read); each consumer depends only on the side it uses.                                               |
+| **D**     | Application code depends on ports (`SnapshotSource`, `PageFetcher`, `SnapshotStore`, `UsageRecorder`, `Clock`…); only `container.ts` knows SQLite, Cheerio or `fetch`.      |
 
 ## 3. Scraping — native fetch + Cheerio (htmlparser2)
 
@@ -102,6 +121,8 @@ stores exactly one record:
 | `entries_returned`, `duration_ms` | what the user got and how long it took                                                         |
 | `data_source`, `forced_refresh`   | crawler behaviour: fresh download vs cache, and whether the user forced it                     |
 
+- Tracking is a decorator (`TrackedGetEntries`) around the use case, so the timing and recording
+  policy can change without touching retrieval and filtering.
 - Filter validation happens in the use case (not in the CLI parser or the HTTP schema) precisely so
   that rejected requests are recorded the same way on both interfaces.
 - A failure to write usage **never breaks the response**; it is logged as a warning.
@@ -120,5 +141,18 @@ stores exactly one record:
 
 ## 10. Process
 
-- Small Conventional Commits, one feature slice at a time, each passing `npm run check`.
+- Small Conventional Commits, one feature slice at a time; **every commit** passes typecheck, lint
+  and tests, so `git bisect` works across the whole history.
+- CI (GitHub Actions) runs `npm run check` and the build on Node 22 and 24 for every push and PR.
 - Every requirement of the brief has automated tests; the opt-in live test checks the real site.
+
+## 11. Known limits (deliberate, for the scope of this exercise)
+
+- **Usage retention**: `usage_events` grows without bound. A production version would add a
+  retention window (e.g. delete rows older than N days) or roll-ups.
+- **No authentication or rate limiting** on the API: it listens on `localhost` only and is meant
+  for a single local operator. Exposing it would need both (e.g. `@fastify/rate-limit`).
+- **Scraping is layout-dependent**: a markup change makes requests fail loudly with
+  `SOURCE_UNPARSABLE` (by design) rather than return wrong data; the live test detects it early.
+- **Single process cache**: the snapshot cache lives in SQLite, shared by CLI and API on one
+  machine; several API instances would need a shared store (e.g. Redis) instead.

@@ -15,7 +15,7 @@ Words are space-separated tokens containing at least one letter or digit, so sym
 
 ## Requirements
 
-- Node.js **≥ 22.12** and npm
+- Node.js **≥ 22.12** and npm (`.nvmrc` pins 22: `nvm use`)
 - Nothing else: usage data goes to an embedded SQLite file created automatically in `data/`
 
 ## Quick start
@@ -106,7 +106,7 @@ a refresh was forced. Inspect it with `usage` / `usage summary` or `GET /usage[/
 | `npm run test:perf`     | timing checks (parse, filter, cached request), run in isolation |
 | `npm run test:live`     | one real request to Hacker News (opt-in)                        |
 | `npm run test:coverage` | coverage report (domain and application: 100%)                  |
-| `npm run check`         | typecheck + lint + tests + perf — the gate every commit passes  |
+| `npm run check`         | typecheck + lint + format + tests + perf — the CI gate          |
 
 Tests run against a real front page captured on 2026-12-06 and a hand-crafted page of edge cases
 (job posts, `discuss`, `1,234 comments`, symbol-only and emoji tokens, the brief's example).
@@ -116,20 +116,33 @@ Tests run against a real front page captured on 2026-12-06 and a hand-crafted pa
 ```text
 src/
   domain/          Entry, countWords, filter registry, usage records, errors (pure)
-  application/     GetEntries, UsageReporter, SnapshotProvider, ports
+  application/     GetEntries, TrackedGetEntries (usage decorator), UsageReporter, ports
   infrastructure/  fetcher, Cheerio parser, SQLite stores, logger, clock
-  interfaces/      cli/ (Commander) and http/ (Fastify) — thin adapters
-  container.ts     composition root shared by both interfaces
+  interfaces/      cli/ (Commander, one module per command) and http/ (Fastify) — thin adapters
+  container.ts     composition root (Pure DI) shared by both interfaces
+  cli.ts server.ts entry points: environment, exit codes, signal handling
 tests/             unit · integration · contract · perf · live · fixtures
-docs/DECISIONS.md  key design decisions and trade-offs
+docs/DECISIONS.md  key design decisions, DI and SOLID, trade-offs
+.github/workflows  CI: npm run check + build on Node 22 and 24
 ```
+
+## Known limits
+
+Deliberate for the scope of this exercise (details in [`docs/DECISIONS.md`](docs/DECISIONS.md#11-known-limits-deliberate-for-the-scope-of-this-exercise)):
+
+- usage data is kept forever (no retention policy yet);
+- the API has no authentication or rate limiting and listens on `localhost` only;
+- a change in Hacker News markup makes requests fail with `SOURCE_UNPARSABLE` instead of
+  returning wrong data;
+- the cache is shared through the local SQLite file, not across machines.
 
 ## Design decisions
 
 See [`docs/DECISIONS.md`](docs/DECISIONS.md) for the reasoning behind the architecture, scraping
-approach, word-count rule, filter design, storage, caching, usage fields and testing strategy.
+approach, word-count rule, filter design, dependency injection and SOLID, storage, caching, usage
+fields and testing strategy.
 
 ## How this was built
 
-Test-first, in small incremental commits (see `git log`): each one leaves `npm run check`
-green.
+Test-first, in small incremental commits (see `git log`): every commit typechecks, lints and
+passes its tests, and CI runs the full gate on each push.
