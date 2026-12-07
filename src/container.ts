@@ -1,22 +1,31 @@
 import type { Database } from "better-sqlite3";
-import type { Clock, Logger } from "./application/ports.js";
+import type { Logger as PinoLogger } from "pino";
+import { GetEntries } from "./application/get-entries.js";
+import type { Clock, FrontPageParser, PageFetcher } from "./application/ports.js";
+import { SnapshotProvider } from "./application/snapshot-provider.js";
 import type { AppConfig } from "./config.js";
+import { CheerioFrontPageParser } from "./infrastructure/hn/cheerio-front-page-parser.js";
+import { HttpPageFetcher } from "./infrastructure/hn/http-page-fetcher.js";
 import { createLogger } from "./infrastructure/logger.js";
 import { openDatabase } from "./infrastructure/persistence/database.js";
+import { SqliteSnapshotStore } from "./infrastructure/persistence/sqlite-snapshot-store.js";
 import { SystemClock } from "./infrastructure/system-clock.js";
 
 /** Ports and infrastructure that tests may replace. */
 export interface ContainerOverrides {
-  readonly logger?: Logger;
+  readonly logger?: PinoLogger;
   readonly clock?: Clock;
   readonly db?: Database;
+  readonly fetcher?: PageFetcher;
+  readonly parser?: FrontPageParser;
 }
 
 export interface Container {
   readonly config: AppConfig;
-  readonly logger: Logger;
+  readonly logger: PinoLogger;
   readonly clock: Clock;
   readonly db: Database;
+  readonly getEntries: GetEntries;
   close(): void;
 }
 
@@ -29,11 +38,22 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
   const clock = overrides.clock ?? new SystemClock();
   const db = overrides.db ?? openDatabase(config.dbPath);
 
+  const snapshots = new SnapshotProvider({
+    fetcher:
+      overrides.fetcher ??
+      new HttpPageFetcher({ url: config.hnUrl, timeoutMs: config.fetchTimeoutMs }),
+    parser: overrides.parser ?? new CheerioFrontPageParser(),
+    store: new SqliteSnapshotStore(db),
+    clock,
+    ttlMs: config.cacheTtlSeconds * 1000,
+  });
+
   return {
     config,
     logger,
     clock,
     db,
+    getEntries: new GetEntries(snapshots),
     close: () => {
       if (db.open) db.close();
     },

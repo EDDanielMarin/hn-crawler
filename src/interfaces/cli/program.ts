@@ -1,0 +1,86 @@
+import { Command, CommanderError } from "commander";
+import type { Container } from "../../container.js";
+import { DomainError, type DomainErrorCode } from "../../domain/errors.js";
+import { renderEntriesTable, renderJson } from "./formatters.js";
+
+export interface CliIo {
+  readonly stdout: (text: string) => void;
+  readonly stderr: (text: string) => void;
+}
+
+export interface CliDeps {
+  readonly container: Container;
+  readonly io: CliIo;
+}
+
+/** Process exit codes. */
+export const EXIT = { ok: 0, unexpected: 1, invalidInput: 2, sourceError: 3 } as const;
+
+const EXIT_BY_CODE: Record<DomainErrorCode, number> = {
+  INVALID_FILTER: EXIT.invalidInput,
+  INVALID_INPUT: EXIT.invalidInput,
+  SOURCE_UNAVAILABLE: EXIT.sourceError,
+  SOURCE_UNPARSABLE: EXIT.sourceError,
+};
+
+interface EntriesOptions {
+  readonly refresh?: boolean;
+  readonly json?: boolean;
+}
+
+/**
+ * Runs the CLI in-process and resolves with the exit code. Data goes to `io.stdout`; messages and
+ * errors go to `io.stderr`. All behaviour lives in the shared application services.
+ */
+export async function runCli(args: readonly string[], { container, io }: CliDeps): Promise<number> {
+  let exitCode: number = EXIT.ok;
+
+  const handle =
+    <A extends unknown[]>(action: (...a: A) => Promise<void>) =>
+    async (...a: A): Promise<void> => {
+      try {
+        await action(...a);
+      } catch (error) {
+        exitCode = reportError(error, container, io);
+      }
+    };
+
+  const program = new Command()
+    .name("hn-crawler")
+    .description("Hacker News front-page crawler with title filters and usage tracking")
+    .exitOverride()
+    .configureOutput({ writeOut: io.stdout, writeErr: io.stderr });
+
+  program
+    .command("entries")
+    .description("show the first 30 front-page entries")
+    .option("-r, --refresh", "ignore the snapshot cache and fetch now")
+    .option("--json", "print the same JSON body as GET /entries")
+    .action(
+      handle(async (options: EntriesOptions) => {
+        const result = await container.getEntries.execute({ refresh: options.refresh ?? false });
+        io.stdout(options.json ? renderJson(result) : renderEntriesTable(result));
+      }),
+    );
+
+  try {
+    await program.parseAsync(args, { from: "user" });
+  } catch (error) {
+    if (error instanceof CommanderError) {
+      const informational = ["commander.helpDisplayed", "commander.version", "commander.help"];
+      return informational.includes(error.code) ? EXIT.ok : EXIT.invalidInput;
+    }
+    throw error;
+  }
+  return exitCode;
+}
+
+function reportError(error: unknown, container: Container, io: CliIo): number {
+  if (error instanceof DomainError) {
+    io.stderr(`Error: ${error.message}\n`);
+    return EXIT_BY_CODE[error.code];
+  }
+  container.logger.error({ err: error }, "unexpected CLI error");
+  io.stderr(`Unexpected error: ${error instanceof Error ? error.message : String(error)}\n`);
+  return EXIT.unexpected;
+}
