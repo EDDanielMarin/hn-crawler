@@ -28,7 +28,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run test:perf",
+    "test:perf": "cross-env HN_PERF=1 vitest run tests/perf --no-file-parallelism"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

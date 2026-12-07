@@ -1,13 +1,17 @@
 import { defineConfig } from "vitest/config";
 
-const live = process.env.HN_LIVE === "1";
+// Opt-in suites: live hits the real site; perf measures timings and must run alone.
+const optIn = { live: process.env.HN_LIVE === "1", perf: process.env.HN_PERF === "1" };
+const excluded = Object.entries(optIn)
+  .filter(([, enabled]) => !enabled)
+  .map(([suite]) => `tests/${suite}/**`);
 
 export default defineConfig({
   test: {
     environment: "node",
     passWithNoTests: true,
     include: ["tests/**/*.test.ts"],
-    exclude: live ? ["node_modules/**"] : ["node_modules/**", "tests/live/**"],
+    exclude: ["node_modules/**", ...excluded],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
