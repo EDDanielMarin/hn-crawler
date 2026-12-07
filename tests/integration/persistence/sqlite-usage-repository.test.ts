@@ -85,3 +85,54 @@ describe("SqliteUsageRepository.record", () => {
     ]);
   });
 });
+
+describe("SqliteUsageRepository reads", () => {
+  let repository: SqliteUsageRepository;
+
+  const record = (overrides: Partial<NewUsageRecord>): void => {
+    repository.record({ ...success, ...overrides });
+  };
+
+  beforeEach(() => {
+    repository = new SqliteUsageRepository(openDatabase(":memory:"));
+  });
+
+  it("recent() returns records newest first, capped by limit, mapped to camelCase", () => {
+    record({ requestedAt: "2026-12-06T12:00:00.000Z", filter: "none" });
+    record({ requestedAt: "2026-12-06T12:00:01.000Z", filter: "long-titles" });
+    repository.record(rejected);
+
+    const recent = repository.recent(2);
+
+    expect(recent).toHaveLength(2);
+    expect(recent[0]).toEqual({ id: 3, ...rejected });
+    expect(recent[1]).toMatchObject({ id: 2, filter: "long-titles", forcedRefresh: false });
+  });
+
+  it("summary() aggregates totals, groups, cache hit rate and average duration", () => {
+    record({ filter: "none", interface: "cli", dataSource: "fresh", durationMs: 100 });
+    record({ filter: "long-titles", interface: "api", dataSource: "cache", durationMs: 10 });
+    record({ filter: "long-titles", interface: "api", dataSource: "cache", durationMs: 10 });
+    repository.record({ ...rejected, durationMs: 0 });
+
+    expect(repository.summary()).toEqual({
+      total: 4,
+      byFilter: { none: 1, "long-titles": 2, foo: 1 },
+      byInterface: { cli: 2, api: 2 },
+      byOutcome: { success: 3, error: 1 },
+      cacheHitRate: 2 / 3,
+      avgDurationMs: 30,
+    });
+  });
+
+  it("summary() of an empty table is all zeros", () => {
+    expect(repository.summary()).toEqual({
+      total: 0,
+      byFilter: {},
+      byInterface: {},
+      byOutcome: {},
+      cacheHitRate: 0,
+      avgDurationMs: 0,
+    });
+  });
+});

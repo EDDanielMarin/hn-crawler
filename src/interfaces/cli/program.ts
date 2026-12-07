@@ -1,9 +1,16 @@
 import { Command, CommanderError } from "commander";
+import { MAX_USAGE_LIMIT } from "../../application/usage-reporter.js";
 import type { Container } from "../../container.js";
-import { DomainError, type DomainErrorCode } from "../../domain/errors.js";
+import { DomainError, InvalidInputError, type DomainErrorCode } from "../../domain/errors.js";
 import { filterInfos } from "../filter-info.js";
 import { startServer } from "../http/app.js";
-import { renderEntriesTable, renderFiltersTable, renderJson } from "./formatters.js";
+import {
+  renderEntriesTable,
+  renderFiltersTable,
+  renderJson,
+  renderUsageSummary,
+  renderUsageTable,
+} from "./formatters.js";
 
 const filterIds = (): string =>
   filterInfos()
@@ -44,7 +51,7 @@ export async function runCli(args: readonly string[], { container, io }: CliDeps
   let exitCode: number = EXIT.ok;
 
   const handle =
-    <A extends unknown[]>(action: (...a: A) => Promise<void>) =>
+    <A extends unknown[]>(action: (...a: A) => void | Promise<void>) =>
     async (...a: A): Promise<void> => {
       try {
         await action(...a);
@@ -85,6 +92,30 @@ export async function runCli(args: readonly string[], { container, io }: CliDeps
       const filters = filterInfos();
       io.stdout(options.json ? renderJson(filters) : renderFiltersTable(filters));
     });
+
+  program
+    .command("usage")
+    .description("show recorded usage: recent requests (default) or a summary")
+    .argument("[view]", 'omit for recent requests, or "summary" for aggregates')
+    .option("-l, --limit <n>", `number of recent records (1-${MAX_USAGE_LIMIT})`)
+    .option("--json", "print the same JSON body as GET /usage or GET /usage/summary")
+    .action(
+      handle((view: string | undefined, options: { limit?: string; json?: boolean }) => {
+        const reporter = container.usageReporter;
+        if (view === "summary") {
+          const summary = reporter.summary();
+          io.stdout(options.json ? renderJson(summary) : renderUsageSummary(summary));
+          return;
+        }
+        if (view !== undefined) {
+          throw new InvalidInputError("view", `Unknown usage view "${view}". Use "summary".`);
+        }
+        const records = reporter.recent(
+          options.limit === undefined ? undefined : Number(options.limit),
+        );
+        io.stdout(options.json ? renderJson(records) : renderUsageTable(records));
+      }),
+    );
 
   program
     .command("serve")

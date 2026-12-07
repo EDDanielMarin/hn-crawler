@@ -48,3 +48,48 @@ export const filterInfoListSchema = {
     properties: { id: { type: "string" }, description: { type: "string" } },
   },
 } as const;
+
+const nullable = <T extends string>(type: T) => ({ type: [type, "null"] }) as const;
+
+export const usageRecordListSchema = {
+  type: "array",
+  items: {
+    type: "object",
+    required: [
+      "id",
+      "requestedAt",
+      "filter",
+      "interface",
+      "outcome",
+      "durationMs",
+      "forcedRefresh",
+    ],
+    properties: {
+      id: { type: "integer" },
+      requestedAt: { type: "string", format: "date-time" },
+      filter: { type: "string" },
+      interface: { type: "string", enum: ["cli", "api"] },
+      outcome: { type: "string", enum: ["success", "error"] },
+      errorCode: nullable("string"),
+      entriesReturned: nullable("integer"),
+      durationMs: { type: "number" },
+      dataSource: nullable("string"),
+      forcedRefresh: { type: "boolean" },
+    },
+  },
+} as const;
+
+const countsSchema = { type: "object", additionalProperties: { type: "integer" } } as const;
+
+export const usageSummarySchema = {
+  type: "object",
+  required: ["total", "byFilter", "byInterface", "byOutcome", "cacheHitRate", "avgDurationMs"],
+  properties: {
+    total: { type: "integer" },
+    byFilter: countsSchema,
+    byInterface: countsSchema,
+    byOutcome: countsSchema,
+    cacheHitRate: { type: "number", minimum: 0, maximum: 1 },
+    avgDurationMs: { type: "number" },
+  },
+} as const;

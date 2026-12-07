@@ -1,7 +1,14 @@
 import type { FastifyInstance } from "fastify";
+import { DEFAULT_USAGE_LIMIT, MAX_USAGE_LIMIT } from "../../application/usage-reporter.js";
 import type { Container } from "../../container.js";
 import { filterInfos } from "../filter-info.js";
-import { entriesResponseSchema, errorSchema, filterInfoListSchema } from "./schemas.js";
+import {
+  entriesResponseSchema,
+  errorSchema,
+  filterInfoListSchema,
+  usageRecordListSchema,
+  usageSummarySchema,
+} from "./schemas.js";
 
 interface EntriesQuery {
   filter: string;
@@ -36,6 +43,32 @@ export function registerRoutes(app: FastifyInstance, container: Container): void
   );
 
   app.get("/filters", { schema: { response: { 200: filterInfoListSchema } } }, () => filterInfos());
+
+  app.get<{ Querystring: { limit: number } }>(
+    "/usage",
+    {
+      schema: {
+        querystring: {
+          type: "object",
+          properties: {
+            limit: {
+              type: "integer",
+              minimum: 1,
+              maximum: MAX_USAGE_LIMIT,
+              default: DEFAULT_USAGE_LIMIT,
+            },
+          },
+          additionalProperties: false,
+        },
+        response: { 200: usageRecordListSchema, 400: errorSchema },
+      },
+    },
+    (request) => container.usageReporter.recent(request.query.limit),
+  );
+
+  app.get("/usage/summary", { schema: { response: { 200: usageSummarySchema } } }, () =>
+    container.usageReporter.summary(),
+  );
 
   app.get(
     "/health",

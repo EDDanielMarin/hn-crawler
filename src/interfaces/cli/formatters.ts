@@ -1,5 +1,6 @@
 import type { EntriesResult } from "../../application/get-entries.js";
 import type { FilterInfo } from "../filter-info.js";
+import type { UsageRecord, UsageSummary } from "../../domain/usage.js";
 
 const TITLE_WIDTH = 60;
 
@@ -60,4 +61,40 @@ const FILTER_COLUMNS: readonly Column<FilterInfo>[] = [
 
 export function renderFiltersTable(filters: readonly FilterInfo[]): string {
   return renderTable(filters, FILTER_COLUMNS);
+}
+
+const USAGE_COLUMNS: readonly Column<UsageRecord>[] = [
+  { header: "Id", align: "right", value: (r) => String(r.id) },
+  { header: "Requested at", align: "left", value: (r) => r.requestedAt },
+  { header: "Interface", align: "left", value: (r) => r.interface },
+  { header: "Filter", align: "left", value: (r) => r.filter, maxWidth: 20 },
+  { header: "Outcome", align: "left", value: (r) => r.outcome },
+  { header: "Error", align: "left", value: (r) => r.errorCode ?? "-" },
+  { header: "Entries", align: "right", value: (r) => String(r.entriesReturned ?? "-") },
+  { header: "Source", align: "left", value: (r) => r.dataSource ?? "-" },
+  { header: "Refresh", align: "left", value: (r) => (r.forcedRefresh ? "yes" : "no") },
+  { header: "ms", align: "right", value: (r) => r.durationMs.toFixed(1) },
+];
+
+export function renderUsageTable(records: readonly UsageRecord[]): string {
+  return records.length === 0 ? "No usage recorded yet.\n" : renderTable(records, USAGE_COLUMNS);
+}
+
+const COUNT_COLUMNS: readonly Column<[string, number]>[] = [
+  { header: "Value", align: "left", value: ([key]) => key },
+  { header: "Requests", align: "right", value: ([, count]) => String(count) },
+];
+
+export function renderUsageSummary(summary: UsageSummary): string {
+  const section = (title: string, counts: Readonly<Record<string, number>>): string =>
+    `\n${title}\n${renderTable(Object.entries(counts), COUNT_COLUMNS)}`;
+
+  return [
+    `Total requests: ${summary.total}\n`,
+    `Cache hit rate: ${(summary.cacheHitRate * 100).toFixed(1)}%\n`,
+    `Average duration: ${summary.avgDurationMs.toFixed(1)} ms\n`,
+    section("By filter", summary.byFilter),
+    section("By interface", summary.byInterface),
+    section("By outcome", summary.byOutcome),
+  ].join("");
 }

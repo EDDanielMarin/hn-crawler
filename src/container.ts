@@ -3,6 +3,7 @@ import type { Logger as PinoLogger } from "pino";
 import { GetEntries } from "./application/get-entries.js";
 import type { Clock, FrontPageParser, PageFetcher } from "./application/ports.js";
 import { SnapshotProvider } from "./application/snapshot-provider.js";
+import { UsageReporter } from "./application/usage-reporter.js";
 import type { AppConfig } from "./config.js";
 import { CheerioFrontPageParser } from "./infrastructure/hn/cheerio-front-page-parser.js";
 import { HttpPageFetcher } from "./infrastructure/hn/http-page-fetcher.js";
@@ -27,6 +28,7 @@ export interface Container {
   readonly clock: Clock;
   readonly db: Database;
   readonly getEntries: GetEntries;
+  readonly usageReporter: UsageReporter;
   close(): void;
 }
 
@@ -49,6 +51,8 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
     ttlMs: config.cacheTtlSeconds * 1000,
   });
 
+  const usage = new SqliteUsageRepository(db);
+
   return {
     config,
     logger,
@@ -56,10 +60,11 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
     db,
     getEntries: new GetEntries({
       snapshots,
-      usage: new SqliteUsageRepository(db),
+      usage,
       clock,
       logger,
     }),
+    usageReporter: new UsageReporter(usage),
     close: () => {
       if (db.open) db.close();
     },
