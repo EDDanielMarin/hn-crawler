@@ -37,9 +37,12 @@ interface TotalsRow {
   with_source: number;
 }
 
-/** Columns that may be grouped in the summary (fixed whitelist, never user input). */
-const GROUPABLE = ["filter", "interface", "outcome"] as const;
-type GroupColumn = (typeof GROUPABLE)[number];
+/** SQL counting usage events per distinct value of one column, in first-seen order. */
+const countBy = (column: "filter" | "interface" | "outcome"): string =>
+  `SELECT ${column} AS key, COUNT(*) AS count FROM usage_events GROUP BY ${column} ORDER BY MIN(id)`;
+
+const toCounts = (rows: readonly GroupRow[]): Record<string, number> =>
+  Object.fromEntries(rows.map((row) => [row.key, row.count]));
 
 const toRecord = (row: UsageRow): UsageRecord => ({
   id: row.id,
@@ -59,7 +62,9 @@ export class SqliteUsageRepository implements UsageRepository {
   private readonly insert: Statement<[InsertParams]>;
   private readonly selectRecent: Statement<[number], UsageRow>;
   private readonly selectTotals: Statement<[], TotalsRow>;
-  private readonly selectGroups: Record<GroupColumn, Statement<[], GroupRow>>;
+  private readonly countByFilter: Statement<[], GroupRow>;
+  private readonly countByInterface: Statement<[], GroupRow>;
+  private readonly countByOutcome: Statement<[], GroupRow>;
 
   constructor(db: Database) {
     this.insert = db.prepare(`
@@ -76,15 +81,9 @@ export class SqliteUsageRepository implements UsageRepository {
              COUNT(data_source)                         AS with_source
       FROM usage_events
     `);
-    this.selectGroups = Object.fromEntries(
-      GROUPABLE.map((column) => [
-        column,
-        db.prepare<[], GroupRow>(
-          `SELECT ${column} AS key, COUNT(*) AS count FROM usage_events
-           GROUP BY ${column} ORDER BY MIN(id)`,
-        ),
-      ]),
-    ) as Record<GroupColumn, Statement<[], GroupRow>>;
+    this.countByFilter = db.prepare(countBy("filter"));
+    this.countByInterface = db.prepare(countBy("interface"));
+    this.countByOutcome = db.prepare(countBy("outcome"));
   }
 
   record(record: NewUsageRecord): void {
@@ -112,14 +111,11 @@ export class SqliteUsageRepository implements UsageRepository {
       cache_hits: 0,
       with_source: 0,
     };
-    const counts = (column: GroupColumn): Record<string, number> =>
-      Object.fromEntries(this.selectGroups[column].all().map((row) => [row.key, row.count]));
-
     return {
       total: totals.total,
-      byFilter: counts("filter"),
-      byInterface: counts("interface"),
-      byOutcome: counts("outcome"),
+      byFilter: toCounts(this.countByFilter.all()),
+      byInterface: toCounts(this.countByInterface.all()),
+      byOutcome: toCounts(this.countByOutcome.all()),
       cacheHitRate: totals.with_source === 0 ? 0 : totals.cache_hits / totals.with_source,
       avgDurationMs: totals.avg_duration_ms,
     };
