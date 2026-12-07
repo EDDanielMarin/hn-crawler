@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS snapshots (
 
 const IN_MEMORY = ":memory:";
 
-function applySchema(db: Database): void {
+/** Creates the tables and indexes if they do not exist yet; safe to run on every start. */
+export function applySchema(db: Database): void {
   db.exec(SCHEMA);
 }
 
@@ -43,5 +44,3 @@ export function openDatabase(path: string): Database {
   applySchema(db);
   return db;
 }
-
-openDatabase.applySchema = applySchema;

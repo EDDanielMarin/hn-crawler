@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Database } from "better-sqlite3";
-import { openDatabase } from "../../../src/infrastructure/persistence/database.js";
+import { applySchema, openDatabase } from "../../../src/infrastructure/persistence/database.js";
 
 describe("openDatabase", () => {
   let db: Database | undefined;
@@ -23,7 +23,7 @@ describe("openDatabase", () => {
     const database = openDatabase(":memory:");
     db = database;
     expect(() => {
-      openDatabase.applySchema(database);
+      applySchema(database);
     }).not.toThrow();
     expect(tables(database)).toEqual(["snapshots", "usage_events"]);
   });
