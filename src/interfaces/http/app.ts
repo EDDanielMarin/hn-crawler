@@ -19,12 +19,12 @@ export interface RunningServer {
 }
 
 /**
- * Starts listening on localhost. Process concerns (signals, exit) are left to the caller, so this
- * adapter has no global side effects.
+ * Starts listening on the configured host (`localhost` unless HOST says otherwise). Process
+ * concerns (signals, exit) are left to the caller, so this adapter has no global side effects.
  */
 export async function startServer(container: Container, port: number): Promise<RunningServer> {
   const app = buildApp(container);
-  const address = await app.listen({ port, host: "localhost" });
+  const address = await app.listen({ port, host: container.config.host });
 
   return {
     address,

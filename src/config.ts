@@ -6,6 +6,7 @@ export interface AppConfig {
   readonly cacheTtlSeconds: number;
   readonly fetchTimeoutMs: number;
   readonly dbPath: string;
+  readonly host: string;
   readonly port: number;
   readonly logLevel: LogLevel;
 }
@@ -28,6 +29,12 @@ function url(env: Env, name: string, fallback: string): string {
   return raw;
 }
 
+function nonEmpty(env: Env, name: string, fallback: string): string {
+  const raw = env[name] ?? fallback;
+  if (raw.trim() === "") throw new Error(`Invalid ${name}="${raw}": expected a non-empty value`);
+  return raw;
+}
+
 function logLevel(env: Env, name: string, fallback: LogLevel): LogLevel {
   const raw = env[name] ?? fallback;
   const level = LOG_LEVELS.find((candidate) => candidate === raw);
@@ -44,6 +51,7 @@ export function loadConfig(env: Env): AppConfig {
     cacheTtlSeconds: integer(env, "HN_CACHE_TTL_SECONDS", 60, 0, 86_400),
     fetchTimeoutMs: integer(env, "HN_FETCH_TIMEOUT_MS", 5000, 1, 60_000),
     dbPath: env.HN_DB_PATH ?? "data/hn-crawler.db",
+    host: nonEmpty(env, "HOST", "localhost"),
     port: integer(env, "PORT", 3000, 0, 65_535),
     logLevel: logLevel(env, "LOG_LEVEL", "info"),
   };
