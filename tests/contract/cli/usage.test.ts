@@ -8,8 +8,7 @@ interface UsageJson {
 }
 
 const usageCount = (ctx: TestContext): number =>
-  ctx.container.db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM usage_events").get()?.n ??
-  -1;
+  ctx.db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM usage_events").get()?.n ?? -1;
 
 describe("CLI: hn-crawler usage", () => {
   let ctx: TestContext;

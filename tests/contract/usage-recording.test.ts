@@ -31,7 +31,7 @@ describe("usage recording across interfaces", () => {
     await app.inject({ method: "GET", url: "/filters" });
     await app.inject({ method: "GET", url: "/health" });
 
-    const rows = ctx.container.db
+    const rows = ctx.db
       .prepare<[], Row>(
         "SELECT filter, interface, outcome, error_code, data_source FROM usage_events ORDER BY id",
       )

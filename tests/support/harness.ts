@@ -1,3 +1,4 @@
+import type { Database } from "better-sqlite3";
 import type { PageFetcher } from "../../src/application/ports.js";
 import { loadConfig } from "../../src/config.js";
 import { createContainer, type Container } from "../../src/container.js";
@@ -8,6 +9,8 @@ import { readFixture, REAL_FRONT_PAGE } from "./fixtures.js";
 
 export interface TestContext {
   readonly container: Container;
+  /** The container's in-memory database, for assertions on stored rows. */
+  readonly db: Database;
   readonly fetcher: PageFetcher;
   readonly clock: FakeClock;
 }
@@ -18,13 +21,14 @@ export function createTestContext(
 ): TestContext {
   const fetcher = options.fetcher ?? new FakeFetcher(readFixture(REAL_FRONT_PAGE));
   const clock = options.clock ?? new FakeClock();
+  const db = openDatabase(":memory:");
   const container = createContainer(loadConfig({ HN_DB_PATH: ":memory:", ...options.env }), {
     logger: silentLogger,
-    db: openDatabase(":memory:"),
+    db,
     clock,
     fetcher,
   });
-  return { container, fetcher, clock };
+  return { container, db, fetcher, clock };
 }
 
 export interface CliRun {

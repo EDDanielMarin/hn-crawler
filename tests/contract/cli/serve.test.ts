@@ -4,7 +4,7 @@ import { createTestContext } from "../../support/harness.js";
 
 describe("CLI: hn-crawler serve", () => {
   it("starts the API and hands its stop function to the caller (no global signal handlers)", async () => {
-    const { container } = createTestContext();
+    const { container, db } = createTestContext();
     const stops: (() => Promise<void>)[] = [];
     let stderr = "";
     const sigintListeners = process.listenerCount("SIGINT");
@@ -28,6 +28,6 @@ describe("CLI: hn-crawler serve", () => {
     expect(process.listenerCount("SIGINT")).toBe(sigintListeners);
 
     await stops[0]?.();
-    expect(container.db.open).toBe(false);
+    expect(db.open).toBe(false);
   });
 });
