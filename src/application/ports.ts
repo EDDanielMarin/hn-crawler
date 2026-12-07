@@ -1,0 +1,40 @@
+import type { Entry } from "../domain/entry.js";
+import type { NewUsageRecord, UsageRecord, UsageSummary } from "../domain/usage.js";
+
+/** The set of entries obtained in one retrieval, with the time it was taken. */
+export interface Snapshot {
+  readonly fetchedAt: Date;
+  readonly entries: readonly Entry[];
+}
+
+/** Downloads the front page HTML. Throws `SourceUnavailableError` on failure. */
+export interface PageFetcher {
+  fetch(): Promise<string>;
+}
+
+/** Turns front page HTML into entries. Throws `SourceUnparsableError` when nothing is found. */
+export interface FrontPageParser {
+  parse(html: string): Entry[];
+}
+
+export interface SnapshotStore {
+  latest(): Snapshot | null;
+  save(snapshot: Snapshot): void;
+}
+
+export interface UsageRepository {
+  record(record: NewUsageRecord): void;
+  recent(limit: number): UsageRecord[];
+  summary(): UsageSummary;
+}
+
+export interface Clock {
+  now(): Date;
+}
+
+/** Minimal structured logger contract (satisfied by pino). */
+export interface Logger {
+  info(obj: object, msg?: string): void;
+  warn(obj: object, msg?: string): void;
+  error(obj: object, msg?: string): void;
+}
