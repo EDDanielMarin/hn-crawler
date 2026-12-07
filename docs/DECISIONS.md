@@ -144,14 +144,21 @@ stores exactly one record:
 - Small Conventional Commits, one feature slice at a time; **every commit** passes typecheck, lint
   and tests, so `git bisect` works across the whole history.
 - CI (GitHub Actions) runs `npm run check` and the build on Node 22 and 24 for every push and PR.
+  A second job builds the Docker image and smoke-tests the CLI and the API inside it.
+- **One Docker image, not one per interface**: the CLI and the API are the same program sharing
+  an embedded SQLite file, so separate images would only mean two containers writing to one file
+  through a volume. The image is multi-stage (the native-module toolchain stays in the build
+  stage), runs as a non-root user, has a health check, and starts the API unless given CLI
+  arguments. It sets `HOST=0.0.0.0`; outside Docker the API still defaults to `localhost`.
 - Every requirement of the brief has automated tests; the opt-in live test checks the real site.
 
 ## 11. Known limits (deliberate, for the scope of this exercise)
 
 - **Usage retention**: `usage_events` grows without bound. A production version would add a
   retention window (e.g. delete rows older than N days) or roll-ups.
-- **No authentication or rate limiting** on the API: it listens on `localhost` only and is meant
-  for a single local operator. Exposing it would need both (e.g. `@fastify/rate-limit`).
+- **No authentication or rate limiting** on the API: it listens on `localhost` by default and is
+  meant for a single local operator (in Docker, only through the published port). Exposing it
+  would need both (e.g. `@fastify/rate-limit`).
 - **Scraping is layout-dependent**: a markup change makes requests fail loudly with
   `SOURCE_UNPARSABLE` (by design) rather than return wrong data; the live test detects it early.
 - **Single process cache**: the snapshot cache lives in SQLite, shared by CLI and API on one
