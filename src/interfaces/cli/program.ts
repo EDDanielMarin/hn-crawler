@@ -1,6 +1,7 @@
 import { Command, CommanderError } from "commander";
 import type { Container } from "../../container.js";
 import { DomainError, type DomainErrorCode } from "../../domain/errors.js";
+import { startServer } from "../http/app.js";
 import { renderEntriesTable, renderJson } from "./formatters.js";
 
 export interface CliIo {
@@ -60,6 +61,18 @@ export async function runCli(args: readonly string[], { container, io }: CliDeps
       handle(async (options: EntriesOptions) => {
         const result = await container.getEntries.execute({ refresh: options.refresh ?? false });
         io.stdout(options.json ? renderJson(result) : renderEntriesTable(result));
+      }),
+    );
+
+  program
+    .command("serve")
+    .description("start the HTTP API")
+    .option("-p, --port <n>", "port to listen on (default: PORT or 3000)")
+    .action(
+      handle(async (options: { port?: string }) => {
+        const port = options.port === undefined ? container.config.port : Number(options.port);
+        const address = await startServer(container, port);
+        io.stderr(`HN crawler API listening on ${address}\n`);
       }),
     );
 
