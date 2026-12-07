@@ -1,0 +1,19 @@
+# Dependencies & build
+node_modules/
+dist/
+coverage/
+
+# Runtime data (SQLite usage store)
+data/
+*.db
+*.sqlite
+
+# Env
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
