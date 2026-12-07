@@ -1,30 +1,45 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/interfaces/http/app.js";
 import { FakeFetcher } from "../support/fakes.js";
-import { createTestContext, runCliCapture } from "../support/harness.js";
+import { createTestContext, runCliCapture, type TestContext } from "../support/harness.js";
+
+const brokenFetcher = (): FakeFetcher => {
+  const fetcher = new FakeFetcher("");
+  fetcher.failWith(new TypeError("something nobody anticipated"));
+  return fetcher;
+};
 
 /** Non-domain failures: INTERNAL on both interfaces, still recorded as usage. */
-describe("unexpected errors", () => {
-  const brokenFetcher = (): FakeFetcher => {
-    const fetcher = new FakeFetcher("");
-    fetcher.failWith(new TypeError("something nobody anticipated"));
-    return fetcher;
-  };
+describe("unexpected errors over HTTP", () => {
+  let ctx: TestContext;
+  let app: FastifyInstance;
 
-  it("HTTP answers 500 INTERNAL without leaking details", async () => {
-    const ctx = createTestContext({ fetcher: brokenFetcher() });
-    const app = buildApp(ctx.container);
+  // Building the app (schema compilation) happens in a hook, like the other HTTP suites.
+  beforeEach(async () => {
+    ctx = createTestContext({ fetcher: brokenFetcher() });
+    app = buildApp(ctx.container);
+    await app.ready();
+  });
 
-    const res = await app.inject({ method: "GET", url: "/entries" });
-    const usage = ctx.container.usageReporter.recent(1);
+  afterEach(async () => {
     await app.close();
     ctx.container.close();
+  });
+
+  it("answers 500 INTERNAL without leaking details and records usage", async () => {
+    const res = await app.inject({ method: "GET", url: "/entries" });
 
     expect(res.statusCode).toBe(500);
     expect(res.json()).toEqual({ error: { code: "INTERNAL", message: "Internal server error" } });
-    expect(usage[0]).toMatchObject({ outcome: "error", errorCode: "INTERNAL" });
+    expect(ctx.container.usageReporter.recent(1)[0]).toMatchObject({
+      outcome: "error",
+      errorCode: "INTERNAL",
+    });
   });
+});
 
+describe("unexpected errors in the CLI", () => {
   it("CLI exits with code 1", async () => {
     const ctx = createTestContext({ fetcher: brokenFetcher() });
 
