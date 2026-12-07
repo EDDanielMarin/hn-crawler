@@ -17,6 +17,7 @@ Words are space-separated tokens containing at least one letter or digit, so sym
 
 - Node.js **≥ 22.12** and npm (`.nvmrc` pins 22: `nvm use`)
 - Nothing else: usage data goes to an embedded SQLite file created automatically in `data/`
+- Or only Docker: see [Docker](#docker)
 
 ## Quick start
 
@@ -79,6 +80,27 @@ Errors share one shape — `{"error": {"code", "message"}}` — with `400 INVALI
 `validFilters`), `400 INVALID_INPUT`, `502 SOURCE_UNAVAILABLE` / `SOURCE_UNPARSABLE` and
 `500 INTERNAL`.
 
+## Docker
+
+One image runs both interfaces: with no arguments it starts the API, otherwise the arguments go
+to the CLI. A named volume keeps the SQLite file, so usage data and the cache are shared between
+runs.
+
+```bash
+docker build -t hn-crawler .
+
+# API on http://localhost:3000 (stop with Ctrl+C or `docker stop`)
+docker run --rm -p 3000:3000 -v hn-data:/app/data hn-crawler
+
+# CLI
+docker run --rm -v hn-data:/app/data hn-crawler entries --filter long-titles
+docker run --rm -v hn-data:/app/data hn-crawler usage summary
+```
+
+The image is multi-stage (compiler toolchain and dev dependencies stay in the build stage), runs as
+the non-root `node` user, declares a health check on `/health`, and sets `HOST=0.0.0.0` so the API
+is reachable through the published port.
+
 ## Usage data
 
 Every `entries` request (CLI or API; successful, failed or rejected) stores one row in
@@ -94,6 +116,7 @@ a refresh was forced. Inspect it with `usage` / `usage summary` or `GET /usage[/
 | `HN_CACHE_TTL_SECONDS` | `60`                            | reuse a downloaded page for this long (`0` disables the cache) |
 | `HN_FETCH_TIMEOUT_MS`  | `5000`                          | timeout of the single page request                             |
 | `HN_DB_PATH`           | `data/hn-crawler.db`            | SQLite file (`:memory:` for a throwaway run)                   |
+| `HOST`                 | `localhost`                     | API listen address (`0.0.0.0` in the Docker image)             |
 | `PORT`                 | `3000`                          | API port                                                       |
 | `LOG_LEVEL`            | `info`                          | pino level; logs are JSON on stderr                            |
 | `HN_URL`               | `https://news.ycombinator.com/` | page to crawl                                                  |
@@ -121,9 +144,10 @@ src/
   interfaces/      cli/ (Commander, one module per command) and http/ (Fastify) — thin adapters
   container.ts     composition root (Pure DI) shared by both interfaces
   cli.ts server.ts entry points: environment, exit codes, signal handling
+Dockerfile         multi-stage image: API by default, CLI with arguments
 tests/             unit · integration · contract · perf · live · fixtures
 docs/DECISIONS.md  key design decisions, DI and SOLID, trade-offs
-.github/workflows  CI: npm run check + build on Node 22 and 24
+.github/workflows  CI: npm run check + build on Node 22 and 24, Docker image smoke test
 ```
 
 ## Known limits
@@ -131,7 +155,8 @@ docs/DECISIONS.md  key design decisions, DI and SOLID, trade-offs
 Deliberate for the scope of this exercise (details in [`docs/DECISIONS.md`](docs/DECISIONS.md#11-known-limits-deliberate-for-the-scope-of-this-exercise)):
 
 - usage data is kept forever (no retention policy yet);
-- the API has no authentication or rate limiting and listens on `localhost` only;
+- the API has no authentication or rate limiting and listens on `localhost` by default (`HOST`
+  changes it, as the Docker image does);
 - a change in Hacker News markup makes requests fail with `SOURCE_UNPARSABLE` instead of
   returning wrong data;
 - the cache is shared through the local SQLite file, not across machines.
