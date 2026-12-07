@@ -69,6 +69,7 @@ export async function runCli(args: readonly string[], { container, io }: CliDeps
     .action(
       handle(async (options: EntriesOptions) => {
         const result = await container.getEntries.execute({
+          interface: "cli",
           filter: options.filter,
           refresh: options.refresh ?? false,
         });

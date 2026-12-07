@@ -29,6 +29,7 @@ export function registerRoutes(app: FastifyInstance, container: Container): void
     },
     (request) =>
       container.getEntries.execute({
+        interface: "api",
         filter: request.query.filter,
         refresh: request.query.refresh,
       }),

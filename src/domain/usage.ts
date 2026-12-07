@@ -1,4 +1,4 @@
-import type { DomainErrorCode } from "./errors.js";
+import { DomainError, type DomainErrorCode } from "./errors.js";
 
 /** Delivery channel that served a request. */
 export type UsageInterface = "cli" | "api";
@@ -38,4 +38,45 @@ export interface UsageSummary {
   /** Cache hits divided by records that obtained a snapshot; 0 when there are none. */
   readonly cacheHitRate: number;
   readonly avgDurationMs: number;
+}
+
+/** What is known about a request when its usage record is built. */
+export interface UsageContext {
+  readonly requestedAt: Date;
+  readonly finishedAt: Date;
+  /** Raw filter value requested. */
+  readonly filter: string;
+  readonly interface: UsageInterface;
+  readonly forcedRefresh: boolean;
+}
+
+export type UsageResult =
+  | { readonly ok: true; readonly entriesReturned: number; readonly dataSource: DataSource }
+  | { readonly ok: false; readonly error: unknown };
+
+/** Pure factory turning a request's context and result into a usage record. */
+export function buildUsageRecord(context: UsageContext, result: UsageResult): NewUsageRecord {
+  const base = {
+    requestedAt: context.requestedAt.toISOString(),
+    filter: context.filter,
+    interface: context.interface,
+    durationMs: context.finishedAt.getTime() - context.requestedAt.getTime(),
+    forcedRefresh: context.forcedRefresh,
+  };
+
+  return result.ok
+    ? {
+        ...base,
+        outcome: "success",
+        errorCode: null,
+        entriesReturned: result.entriesReturned,
+        dataSource: result.dataSource,
+      }
+    : {
+        ...base,
+        outcome: "error",
+        errorCode: result.error instanceof DomainError ? result.error.code : "INTERNAL",
+        entriesReturned: null,
+        dataSource: null,
+      };
 }

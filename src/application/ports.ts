@@ -22,11 +22,19 @@ export interface SnapshotStore {
   save(snapshot: Snapshot): void;
 }
 
-export interface UsageRepository {
+/** Write side of usage tracking (used by GetEntries). */
+export interface UsageRecorder {
   record(record: NewUsageRecord): void;
+}
+
+/** Read side of usage tracking (used by UsageReporter). */
+export interface UsageReader {
   recent(limit: number): UsageRecord[];
   summary(): UsageSummary;
 }
+
+/** The full usage storage port from the data model. */
+export type UsageRepository = UsageRecorder & UsageReader;
 
 export interface Clock {
   now(): Date;

@@ -9,6 +9,7 @@ import { HttpPageFetcher } from "./infrastructure/hn/http-page-fetcher.js";
 import { createLogger } from "./infrastructure/logger.js";
 import { openDatabase } from "./infrastructure/persistence/database.js";
 import { SqliteSnapshotStore } from "./infrastructure/persistence/sqlite-snapshot-store.js";
+import { SqliteUsageRepository } from "./infrastructure/persistence/sqlite-usage-repository.js";
 import { SystemClock } from "./infrastructure/system-clock.js";
 
 /** Ports and infrastructure that tests may replace. */
@@ -53,7 +54,12 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
     logger,
     clock,
     db,
-    getEntries: new GetEntries(snapshots),
+    getEntries: new GetEntries({
+      snapshots,
+      usage: new SqliteUsageRepository(db),
+      clock,
+      logger,
+    }),
     close: () => {
       if (db.open) db.close();
     },
