@@ -13,6 +13,7 @@ describe("CLI ↔ API parity", () => {
   const cases: readonly { readonly cliArgs: string[]; readonly url: string }[] = [
     { cliArgs: ["entries", "--json"], url: "/entries" },
     { cliArgs: ["entries", "-f", "long-titles", "--json"], url: "/entries?filter=long-titles" },
+    { cliArgs: ["entries", "-f", "short-titles", "--json"], url: "/entries?filter=short-titles" },
   ];
 
   it.each(cases)("$url matches `hn-crawler $cliArgs`", async ({ cliArgs, url }) => {

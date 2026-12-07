@@ -31,6 +31,12 @@ const FILTERS = [
     predicate: (entry) => entry.wordCount > TITLE_WORD_THRESHOLD,
     orderBy: { field: "comments", direction: "desc" },
   },
+  {
+    id: "short-titles",
+    description: `Titles with ${TITLE_WORD_THRESHOLD} or fewer words, most points first`,
+    predicate: (entry) => entry.wordCount <= TITLE_WORD_THRESHOLD,
+    orderBy: { field: "points", direction: "desc" },
+  },
 ] as const satisfies readonly FilterDefinition[];
 
 export type FilterId = (typeof FILTERS)[number]["id"];

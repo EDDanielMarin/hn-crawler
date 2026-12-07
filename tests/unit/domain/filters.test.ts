@@ -79,3 +79,39 @@ describe("long-titles filter", () => {
     expect(input).toEqual(ENTRIES);
   });
 });
+
+describe("short-titles filter", () => {
+  const shortTitles = resolveFilter("short-titles");
+
+  it("keeps only titles with five or fewer words", () => {
+    const result = applyFilter(ENTRIES, shortTitles);
+    expect(result.every((e) => e.wordCount <= 5)).toBe(true);
+    expect(ids(result).sort()).toEqual([1, 3, 6, 7]);
+  });
+
+  it("orders by points descending, ties by rank ascending", () => {
+    expect(ids(applyFilter(ENTRIES, shortTitles))).toEqual([7, 3, 6, 1]);
+  });
+
+  it('includes the brief\'s 5-word example "This is - a self-explained example"', () => {
+    expect(ids(applyFilter(ENTRIES, shortTitles))).toContain(1);
+  });
+
+  it("orders the real front page by points (non-increasing)", () => {
+    const points = applyFilter(real, shortTitles).map((e) => e.points);
+    expect(points).toEqual(points.toSorted((a, b) => b - a));
+  });
+});
+
+describe("long-titles and short-titles partition the entries", () => {
+  it.each([
+    ["synthetic set", ENTRIES],
+    ["real front page", real],
+  ])("covers every entry exactly once (%s)", (_, entries) => {
+    const long = ids(applyFilter(entries, resolveFilter("long-titles")));
+    const short = ids(applyFilter(entries, resolveFilter("short-titles")));
+
+    expect(long.filter((rank) => short.includes(rank))).toEqual([]);
+    expect([...long, ...short].sort((a, b) => a - b)).toEqual(ids(entries).sort((a, b) => a - b));
+  });
+});

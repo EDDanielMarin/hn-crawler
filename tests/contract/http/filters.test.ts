@@ -6,7 +6,7 @@ import { createTestContext, type TestContext } from "../../support/harness.js";
 
 interface EntriesBody {
   filter: string;
-  entries: { comments: number; wordCount: number }[];
+  entries: { points: number; comments: number; wordCount: number }[];
 }
 interface ErrorBody {
   error: { code: string; message: string; validFilters?: string[] };
@@ -51,5 +51,23 @@ describe("HTTP: filters", () => {
     expect(res.statusCode).toBe(400);
     expect(body.error.code).toBe("INVALID_FILTER");
     expect(body.error.validFilters).toEqual(listFilters().map((f) => f.id));
+  });
+});
+
+describe("HTTP: GET /entries?filter=short-titles", () => {
+  it("returns titles of five or fewer words ordered by points", async () => {
+    const ctx = createTestContext();
+    const app = buildApp(ctx.container);
+
+    const res = await app.inject({ method: "GET", url: "/entries?filter=short-titles" });
+    const body = res.json<EntriesBody>();
+    await app.close();
+    ctx.container.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(body.filter).toBe("short-titles");
+    expect(body.entries.every((e) => e.wordCount <= 5)).toBe(true);
+    const points = body.entries.map((e) => e.points);
+    expect(points).toEqual(points.toSorted((a, b) => b - a));
   });
 });

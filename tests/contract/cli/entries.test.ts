@@ -133,3 +133,25 @@ describe("CLI: hn-crawler entries --filter", () => {
     expect(ctx.fetcher).toHaveProperty("calls", 0);
   });
 });
+
+describe("CLI: hn-crawler entries -f short-titles", () => {
+  it("returns titles of five or fewer words, most points first", async () => {
+    const ctx = createTestContext();
+
+    const { code, stdout } = await runCliCapture(ctx.container, [
+      "entries",
+      "-f",
+      "short-titles",
+      "--json",
+    ]);
+    const body = JSON.parse(stdout) as EntriesJson;
+    ctx.container.close();
+
+    expect(code).toBe(0);
+    expect(body.filter).toBe("short-titles");
+    expect(body.entries.length).toBeGreaterThan(0);
+    expect(body.entries.every((e) => e.wordCount <= 5)).toBe(true);
+    const points = body.entries.map((e) => e.points);
+    expect(points).toEqual(points.toSorted((a, b) => b - a));
+  });
+});
