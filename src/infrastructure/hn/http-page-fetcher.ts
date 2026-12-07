@@ -3,9 +3,14 @@ import { SourceUnavailableError } from "../../domain/errors.js";
 
 export const USER_AGENT = "hn-crawler/1.0 (+technical exercise; single request per crawl)";
 
+/** The subset of the Fetch API this adapter needs (the global `fetch` satisfies it). */
+export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
+
 export interface HttpPageFetcherOptions {
   readonly url: string;
   readonly timeoutMs: number;
+  /** HTTP client; defaults to the runtime's native `fetch`. */
+  readonly fetch?: FetchFn;
 }
 
 /**
@@ -13,14 +18,18 @@ export interface HttpPageFetcherOptions {
  * User-Agent and no retries (be polite to the source).
  */
 export class HttpPageFetcher implements PageFetcher {
-  constructor(private readonly options: HttpPageFetcherOptions) {}
+  private readonly http: FetchFn;
+
+  constructor(private readonly options: HttpPageFetcherOptions) {
+    this.http = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
+  }
 
   async fetch(): Promise<string> {
     const { url, timeoutMs } = this.options;
     let response: Response;
 
     try {
-      response = await fetch(url, {
+      response = await this.http(url, {
         headers: { "user-agent": USER_AGENT, accept: "text/html" },
         signal: AbortSignal.timeout(timeoutMs),
       });
